@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFT拍卖系统</title>
+    <script src="https://cdn.ethers.io/lib/ethers-5.7.2.umd.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .button:hover {
+            background: #0056b3;
+        }
+        .button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .input {
+            width: 100%;
+            padding: 8px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+        }
+        .info {
+            background: #e7f3ff;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .error {
+            background: #ffe7e7;
+            color: #d32f2f;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .success {
+            background: #e7ffe7;
+            color: #2e7d32;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 NFT拍卖系统</h1>
+        
+        <div class="section">
+            <h2>🔗 连接钱包</h2>
+            <button class="button" onclick="connectWallet()">连接MetaMask</button>
+            <div id="walletInfo" class="info" style="display: none;">
+                <strong>钱包地址:</strong> <span id="walletAddress"></span><br>
+                <strong>网络:</strong> <span id="networkInfo"></span>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>📋 合约信息</h2>
+            <div class="info">
+                <strong>工厂合约:</strong> <span id="factoryAddress">0x24DF69C83641d6596F1C10C80A0C8a24A439baaC</span><br>
+                <strong>NFT合约:</strong> <span id="nftAddress">0xeb45106236780A13f8aEEbEe6db4806dfc313cf0</span><br>
+                <strong>网络:</strong> Sepolia测试网
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>🪙 铸造NFT</h2>
+            <input type="number" id="tokenId" class="input" placeholder="NFT ID" value="1">
+            <button class="button" onclick="mintNFT()">铸造NFT</button>
+            <div id="mintResult"></div>
+        </div>
+
+        <div class="section">
+            <h2>🏪 创建拍卖</h2>
+            <input type="number" id="auctionTokenId" class="input" placeholder="NFT ID" value="1">
+            <input type="number" id="duration" class="input" placeholder="持续时间(秒)" value="300">
+            <input type="number" id="startPrice" class="input" placeholder="起拍价(ETH)" value="0.001" step="0.001">
+            <button class="button" onclick="createAuction()">创建拍卖</button>
+            <div id="auctionResult"></div>
+        </div>
+
+        <div class="section">
+            <h2>📊 查看拍卖</h2>
+            <button class="button" onclick="getAuctions()">获取所有拍卖</button>
+            <div id="auctionsList"></div>
+        </div>
+
+        <div class="section">
+            <h2>🔍 查看NFT</h2>
+            <input type="number" id="checkTokenId" class="input" placeholder="NFT ID" value="1">
+            <button class="button" onclick="checkNFT()">查看NFT所有者</button>
+            <div id="nftResult"></div>
+        </div>
+    </div>
+
+    <script>
+        let provider, signer, factoryContract, nftContract;
+        
+        // 合约地址
+        const FACTORY_ADDRESS = "0x24DF69C83641d6596F1C10C80A0C8a24A439baaC";
+        const NFT_ADDRESS = "0xeb45106236780A13f8aEEbEe6db4806dfc313cf0";
+        
+        // 简化的ABI（只包含必要的方法）
+        const FACTORY_ABI = [
+            "function createAuction(uint256 duration, uint256 startPrice, address nftContractAddress, uint256 tokenId) external returns (address)",
+            "function getAuctions() external view returns (address[])",
+            "function getAuction(uint256 tokenId) external view returns (address)"
+        ];
+        
+        const NFT_ABI = [
+            "function mint(address to, uint256 tokenId) external",
+            "function ownerOf(uint256 tokenId) external view returns (address)",
+            "function setApprovalForAll(address operator, bool approved) external"
+        ];
+
+        async function connectWallet() {
+            try {
+                if (typeof window.ethereum === 'undefined') {
+                    alert('请安装MetaMask钱包');
+                    return;
+                }
+
+                // 请求连接钱包
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                const account = accounts[0];
+                
+                // 检查网络
+                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+                if (chainId !== '0xaa36a7') { // Sepolia chainId
+                    alert('请切换到Sepolia测试网');
+                    return;
+                }
+
+                provider = new ethers.providers.Web3Provider(window.ethereum);
+                signer = provider.getSigner();
+                
+                // 初始化合约
+                factoryContract = new ethers.Contract(FACTORY_ADDRESS, FACTORY_ABI, signer);
+                nftContract = new ethers.Contract(NFT_ADDRESS, NFT_ABI, signer);
+
+                // 显示钱包信息
+                document.getElementById('walletAddress').textContent = account;
+                document.getElementById('networkInfo').textContent = 'Sepolia测试网';
+                document.getElementById('walletInfo').style.display = 'block';
+                
+                showMessage('钱包连接成功！', 'success');
+            } catch (error) {
+                showMessage('连接失败: ' + error.message, 'error');
+            }
+        }
+
+        async function mintNFT() {
+            if (!signer) {
+                showMessage('请先连接钱包', 'error');
+                return;
+            }
+
+            try {
+                const tokenId = document.getElementById('tokenId').value;
+                const tx = await nftContract.mint(await signer.getAddress(), tokenId);
+                showMessage('铸造交易已发送，等待确认...', 'info');
+                
+                await tx.wait();
+                showMessage('NFT铸造成功！', 'success');
+            } catch (error) {
+                showMessage('铸造失败: ' + error.message, 'error');
+            }
+        }
+
+        async function createAuction() {
+            if (!signer) {
+                showMessage('请先连接钱包', 'error');
+                return;
+            }
+
+            try {
+                const tokenId = document.getElementById('auctionTokenId').value;
+                const duration = document.getElementById('duration').value;
+                const startPrice = ethers.utils.parseEther(document.getElementById('startPrice').value);
+
+                // 先授权NFT
+                const approveTx = await nftContract.setApprovalForAll(FACTORY_ADDRESS, true);
+                await approveTx.wait();
+                showMessage('NFT授权完成', 'success');
+
+                // 创建拍卖
+                const tx = await factoryContract.createAuction(duration, startPrice, NFT_ADDRESS, tokenId);
+                showMessage('拍卖创建交易已发送，等待确认...', 'info');
+                
+                await tx.wait();
+                showMessage('拍卖创建成功！', 'success');
+            } catch (error) {
+                showMessage('创建拍卖失败: ' + error.message, 'error');
+            }
+        }
+
+        async function getAuctions() {
+            if (!signer) {
+                showMessage('请先连接钱包', 'error');
+                return;
+            }
+
+            try {
+                const auctions = await factoryContract.getAuctions();
+                const resultDiv = document.getElementById('auctionsList');
+                resultDiv.innerHTML = '<h3>拍卖列表:</h3>';
+                
+                if (auctions.length === 0) {
+                    resultDiv.innerHTML += '<p>暂无拍卖</p>';
+                } else {
+                    auctions.forEach((auction, index) => {
+                        resultDiv.innerHTML += `<p>拍卖 ${index + 1}: ${auction}</p>`;
+                    });
+                }
+            } catch (error) {
+                showMessage('获取拍卖失败: ' + error.message, 'error');
+            }
+        }
+
+        async function checkNFT() {
+            if (!signer) {
+                showMessage('请先连接钱包', 'error');
+                return;
+            }
+
+            try {
+                const tokenId = document.getElementById('checkTokenId').value;
+                const owner = await nftContract.ownerOf(tokenId);
+                const resultDiv = document.getElementById('nftResult');
+                resultDiv.innerHTML = `<p><strong>NFT ${tokenId} 的所有者:</strong> ${owner}</p>`;
+            } catch (error) {
+                showMessage('查看NFT失败: ' + error.message, 'error');
+            }
+        }
+
+        function showMessage(message, type) {
+            const resultDiv = document.getElementById('mintResult');
+            resultDiv.innerHTML = `<div class="${type}">${message}</div>`;
+        }
+
+        // 监听网络变化
+        if (window.ethereum) {
+            window.ethereum.on('chainChanged', (chainId) => {
+                if (chainId !== '0xaa36a7') {
+                    alert('请切换到Sepolia测试网');
+                }
+            });
+        }
+    </script>
+</body>
+</html> 

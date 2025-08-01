@@ -1,0 +1,22 @@
+yarn add v1.22.22
+[1/4] Resolving packages...
+[2/4] Fetching packages...
+[3/4] Linking dependencies...
+[4/4] Building fresh packages...
+success Saved lockfile.
+success Saved 11 new dependencies.
+info Direct dependencies
+└─ @nomicfoundation/hardhat-ignition@0.15.13
+info All dependencies
+├─ @nomicfoundation/hardhat-ignition@0.15.13
+├─ @nomicfoundation/ignition-ui@0.15.12
+├─ immer@10.0.2
+├─ json-stringify-safe@5.0.1
+├─ json5@2.2.3
+├─ kleur@3.0.3
+├─ ndjson@2.0.0
+├─ prompts@2.4.2
+├─ sisteransi@1.0.5
+├─ split2@3.2.2
+└─ through2@4.0.2
+Done in 3.50s.
